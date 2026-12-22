@@ -1,0 +1,173 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidProgressMap(p) {
+      return p is map
+        && p.keys().hasAll(['foundations', 'attendance', 'engagement', 'insights', 'sessions'])
+        && p.keys().hasOnly(['foundations', 'attendance', 'engagement', 'insights', 'sessions'])
+        && p.foundations is bool
+        && p.attendance is bool
+        && p.engagement is bool
+        && p.insights is bool
+        && p.sessions is bool;
+    }
+
+    function isValidUserCurriculum(data, userId) {
+      return data.keys().hasAll(['ownerId', 'progress', 'quizScore', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'progress', 'quizScore', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidProgressMap(data.progress)
+        && data.quizScore is int
+        && data.quizScore >= -1
+        && data.quizScore <= 3
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeightsMap(w) {
+      return w is map
+        && w.keys().hasAll(['visual', 'audio', 'interaction'])
+        && w.keys().hasOnly(['visual', 'audio', 'interaction'])
+        && w.visual is number && w.visual >= 0 && w.visual <= 1
+        && w.audio is number && w.audio >= 0 && w.audio <= 1
+        && w.interaction is number && w.interaction >= 0 && w.interaction <= 1;
+    }
+
+    function isValidRulesMap(r) {
+      return r is map
+        && r.keys().hasAll(['dwellThresholdPercent', 'lateGraceMinutes', 'dropoutToleranceSeconds'])
+        && r.keys().hasOnly(['dwellThresholdPercent', 'lateGraceMinutes', 'dropoutToleranceSeconds'])
+        && r.dwellThresholdPercent is number && r.dwellThresholdPercent >= 10 && r.dwellThresholdPercent <= 100
+        && r.lateGraceMinutes is number && r.lateGraceMinutes >= 0 && r.lateGraceMinutes <= 60
+        && r.dropoutToleranceSeconds is number && r.dropoutToleranceSeconds >= 0 && r.dropoutToleranceSeconds <= 600;
+    }
+
+    function isValidAudioMap(a) {
+      return a is map
+        && a.keys().hasAll(['speechRatioPercent', 'silenceRatioPercent', 'turnTakingCount', 'meanAcousticEnergy', 'sourceMode'])
+        && a.keys().hasOnly(['speechRatioPercent', 'silenceRatioPercent', 'turnTakingCount', 'meanAcousticEnergy', 'sourceMode'])
+        && a.speechRatioPercent is number && a.speechRatioPercent >= 0 && a.speechRatioPercent <= 100
+        && a.silenceRatioPercent is number && a.silenceRatioPercent >= 0 && a.silenceRatioPercent <= 100
+        && a.turnTakingCount is number && a.turnTakingCount >= 0 && a.turnTakingCount <= 5000
+        && a.meanAcousticEnergy is number && a.meanAcousticEnergy >= 0 && a.meanAcousticEnergy <= 100
+        && a.sourceMode is string && a.sourceMode in ['simulated', 'microphone'];
+    }
+
+    function isValidSessionRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'courseCode', 'dateISO', 'durationMinutes',
+          'notes', 'weights', 'rules', 'audio', 'students', 'timeline',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'courseCode', 'dateISO', 'durationMinutes',
+          'notes', 'weights', 'rules', 'audio', 'students', 'timeline',
+          'analysis', 'evaluations', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 24
+        && data.dateISO is string && data.dateISO.size() >= 1 && data.dateISO.size() <= 40
+        && data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 240
+        && data.notes is string && data.notes.size() <= 1000
+        && isValidWeightsMap(data.weights)
+        && isValidRulesMap(data.rules)
+        && isValidAudioMap(data.audio)
+        && data.students is list && data.students.size() <= 60
+        && (data.students.size() == 0 || data.students[0] is map)
+        && data.timeline is list && data.timeline.size() <= 48
+        && (data.timeline.size() == 0 || data.timeline[0] is map)
+        && (!('analysis' in data) || data.analysis == null || (data.analysis is map && data.analysis.size() <= 12))
+        && (!('evaluations' in data) || (data.evaluations is map && data.evaluations.size() <= 20))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Educator curriculum progress (strictly owner-isolated, no PII)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserCurriculum(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserCurriculum(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'quizScore', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Anonymized classroom session snapshots owned by userId
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidSessionRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidSessionRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'courseCode', 'dateISO', 'durationMinutes', 'notes',
+            'weights', 'rules', 'audio', 'students', 'timeline',
+            'analysis', 'evaluations', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(sessionId);
+      }
+    }
+  }
+}

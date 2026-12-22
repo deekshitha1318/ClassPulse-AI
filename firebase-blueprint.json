@@ -1,0 +1,145 @@
+{
+  "entities": {
+    "UserCurriculum": {
+      "title": "UserCurriculum",
+      "description": "Private curriculum mastery progress and quiz score for an authenticated educator (no PII stored).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the educator owning this document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "progress": {
+          "type": "object",
+          "description": "Boolean completion flags for the 5 curriculum modules."
+        },
+        "quizScore": {
+          "type": "integer",
+          "description": "Module 01 concept quiz score (0 to 3, or -1 if not yet completed)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial document creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": ["ownerId", "progress", "quizScore", "createdAt", "updatedAt"]
+    },
+    "SessionRecord": {
+      "title": "SessionRecord",
+      "description": "Anonymized classroom session snapshot containing aggregate attendance, acoustic metrics, fusion weights, timeline, and optional AI rubric evaluation summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the educator owning this session snapshot.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Session display title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "courseCode": {
+          "type": "string",
+          "description": "Short course identifier.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "dateISO": {
+          "type": "string",
+          "description": "ISO date string for when the session took place.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "durationMinutes": {
+          "type": "number",
+          "description": "Session duration in minutes (1 to 240)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional educator reflection notes.",
+          "maxLength": 1000
+        },
+        "weights": {
+          "type": "object",
+          "description": "Normalized multimodal fusion weights (visual, audio, interaction)."
+        },
+        "rules": {
+          "type": "object",
+          "description": "Attendance classification rules (dwellThresholdPercent, lateGraceMinutes, dropoutToleranceSeconds)."
+        },
+        "audio": {
+          "type": "object",
+          "description": "Anonymized aggregate acoustic metrics (speechRatioPercent, silenceRatioPercent, turnTakingCount, meanAcousticEnergy, sourceMode)."
+        },
+        "students": {
+          "type": "array",
+          "description": "Anonymized attendance telemetry rows (max 60 seats; localAlias is stripped before sync)."
+        },
+        "timeline": {
+          "type": "array",
+          "description": "5-minute windowed engagement metrics (max 48 windows)."
+        },
+        "analysis": {
+          "type": "object",
+          "description": "Optional structured AI teaching insights generated from aggregate data."
+        },
+        "evaluations": {
+          "type": "object",
+          "description": "Optional human-in-the-loop rubric scores keyed by insight index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial snapshot creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest snapshot update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "courseCode",
+        "dateISO",
+        "durationMinutes",
+        "notes",
+        "weights",
+        "rules",
+        "audio",
+        "students",
+        "timeline",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserCurriculum"
+      },
+      "description": "Stores each authenticated educator's curriculum completion state and quiz score without PII."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/SessionRecord"
+      },
+      "description": "Stores anonymized classroom session snapshots owned strictly by the parent userId."
+    }
+  }
+}
