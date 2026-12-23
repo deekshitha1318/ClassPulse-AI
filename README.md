@@ -2,7 +2,7 @@
 
 **A Privacy-Preserving Multimodal Attendance and Classroom Engagement Intelligence Agent**
 
-**Live Frontend:** https://ais-pre-fy6jv27bxstakvsjqhyi4t-1037944218309.asia-northeast1.run.app
+**Live Frontend:** _(Publish the app via the Publish panel and paste your live public URL here)_
 
 ---
 
