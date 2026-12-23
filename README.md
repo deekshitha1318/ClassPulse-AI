@@ -2,7 +2,9 @@
 
 **A Privacy-Preserving Multimodal Attendance and Classroom Engagement Intelligence Agent**
 
-**Live Frontend:** _(Publish the app via the Publish panel and paste your live public URL here)_
+**Frontend URLs:**
+- **Published / Shared App URL:** https://ais-pre-fy6jv27bxstakvsjqhyi4t-1037944218309.asia-northeast1.run.app _(becomes active after publishing via AI Studio **Publish**)_
+- **Development App URL:** https://ais-dev-fy6jv27bxstakvsjqhyi4t-1037944218309.asia-northeast1.run.app _(private workspace preview)_
 
 ---
 
